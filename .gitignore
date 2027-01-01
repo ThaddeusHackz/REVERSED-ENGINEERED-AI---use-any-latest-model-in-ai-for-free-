@@ -9,3 +9,7 @@ test-results/
 image-search/
 *.local
 .DS_Store
+.env
+.env.*
+!.env.example
+.vercel

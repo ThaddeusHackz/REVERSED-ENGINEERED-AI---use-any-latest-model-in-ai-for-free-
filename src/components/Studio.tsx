@@ -6,7 +6,8 @@ import {
 } from 'lucide-react'
 import { fallbackModels } from '../data'
 import { getLocalModel, isLocalModelId, localModels, streamLocalChat } from '../lib/local'
-import { generateSpeech, listPuterModels, puterAuth, streamChat } from '../lib/puter'
+import { HUB_EVENT } from '../lib/hub'
+import { generateSpeech, listPuterModels, listServerModels, puterAuth, serverModel, streamChat } from '../lib/puter'
 import { createConversationTitle, getErrorMessage, uid } from '../lib/utils'
 import type { ChatMessage, Conversation, LocalProgress, MessageAttachment, PuterModel, PuterUser, StudioMode } from '../types'
 import CapabilityPanel from './CapabilityPanel'
@@ -89,6 +90,7 @@ export default function Studio({ onNavigateHome }: { onNavigateHome: () => void 
   const [mode, setMode] = useState<StudioMode>('chat')
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [models, setModels] = useState<PuterModel[]>([])
+  const [serverModels, setServerModels] = useState<PuterModel[]>([])
   const [modelsLoading, setModelsLoading] = useState(true)
   const [modelsError, setModelsError] = useState<string | null>(null)
   const [catalogLive, setCatalogLive] = useState(false)
@@ -102,7 +104,7 @@ export default function Studio({ onNavigateHome }: { onNavigateHome: () => void 
   const [toast, setToast] = useState('')
   const abortController = useRef<AbortController | null>(null)
   const activeConversation = conversations.find(conversation => conversation.id === activeId)
-  const visibleModels = [...localModels, ...(models.length ? models : fallbackModels)]
+  const visibleModels = [...localModels, ...serverModels, ...(models.length ? models : fallbackModels)]
   const isLocal = isLocalModelId(selectedModel)
   const localChatActive = mode === 'chat' && isLocal
 
@@ -131,7 +133,7 @@ export default function Studio({ onNavigateHome }: { onNavigateHome: () => void 
         if (cancelled) return
         setModels(result)
         setCatalogLive(true)
-        setSelectedModel(current => isLocalModelId(current) || result.some(model => model.id === current) ? current : result[0]?.id ?? current)
+        setSelectedModel(current => isLocalModelId(current) || serverModel(current) || result.some(model => model.id === current) ? current : result[0]?.id ?? current)
       })
       .catch(reason => {
         if (cancelled) return
@@ -141,6 +143,23 @@ export default function Studio({ onNavigateHome }: { onNavigateHome: () => void 
       .finally(() => { if (!cancelled) setModelsLoading(false) })
     return () => { cancelled = true }
   }, [catalogAttempt])
+
+  useEffect(() => {
+    let cancelled = false
+    let previous = ''
+    const load = () => {
+      // Reload only when the access code or keys change.
+      const saved = localStorage.getItem('studio-hub-v1') ?? ''
+      const { passcode, keys } = JSON.parse(saved || '{}')
+      const signature = JSON.stringify([passcode, keys])
+      if (signature === previous) return
+      previous = signature
+      void listServerModels().then(result => { if (!cancelled) setServerModels(result) })
+    }
+    load()
+    window.addEventListener(HUB_EVENT, load)
+    return () => { cancelled = true; window.removeEventListener(HUB_EVENT, load) }
+  }, [])
 
   useEffect(() => {
     if (puterAuth.isSignedIn()) puterAuth.getUser().then(setUser).catch(() => undefined)

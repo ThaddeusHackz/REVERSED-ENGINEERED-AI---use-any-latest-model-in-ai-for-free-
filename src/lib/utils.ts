@@ -16,7 +16,7 @@ export function formatProvider(provider: string) {
     openai: 'OpenAI', claude: 'Claude', anthropic: 'Anthropic', google: 'Google',
     xai: 'xAI', deepseek: 'DeepSeek', minimax: 'MiniMax', meta: 'Meta Llama',
     mistral: 'Mistral AI', mistralai: 'Mistral AI', openrouter: 'OpenRouter',
-    local: 'On your device',
+    local: 'On your device', aimlapi: 'AI/ML API', langfuse: 'Langfuse gateway',
   }
   return names[provider.toLowerCase()] ?? provider.replace(/[-_]+/g, ' ').replace(/\b\w/g, letter => letter.toUpperCase())
 }
