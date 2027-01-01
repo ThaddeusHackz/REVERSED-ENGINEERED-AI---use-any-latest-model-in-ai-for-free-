@@ -1,5 +1,6 @@
 import puter from '@heyputer/puter.js'
 import type { ChatMessage, PuterModel, PuterUser } from '../types'
+import { browseChat, browsingEnabled } from './browse'
 import { extractResponseText, mediaToUrl } from './utils'
 
 interface ChatOptions {
@@ -63,6 +64,7 @@ export async function streamChat(
   onText: (text: string) => void,
 ) {
   const apiMessages = toApiMessages(messages)
+  if (browsingEnabled()) return browseChat(apiMessages, model, signal, onText)
   const response = await ai.chat(apiMessages, { model, stream: true, signal, normalize: true })
   if (!response || typeof response !== 'object' || !(Symbol.asyncIterator in response)) {
     const text = extractResponseText(response)

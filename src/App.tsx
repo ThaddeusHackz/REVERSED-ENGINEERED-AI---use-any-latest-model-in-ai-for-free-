@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import LandingPage from './components/LandingPage'
 import Studio from './components/Studio'
+import ToolsDrawer from './components/ToolsDrawer'
 
 function currentPath() {
   return window.location.pathname.startsWith('/app') ? '/app' : '/'
@@ -28,6 +29,6 @@ export default function App() {
   }
 
   return path === '/app'
-    ? <Studio onNavigateHome={() => navigate('/')} />
+    ? <><Studio onNavigateHome={() => navigate('/')} /><ToolsDrawer /></>
     : <LandingPage onOpenStudio={() => navigate('/app')} />
 }
