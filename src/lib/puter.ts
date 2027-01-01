@@ -1,6 +1,7 @@
 import puter from '@heyputer/puter.js'
 import type { ChatMessage, PuterModel, PuterUser } from '../types'
-import { browseChat, browsingEnabled } from './browse'
+import { htmlToText, runAgent, type Reply } from './agent'
+import { hub, loadHub } from './hub'
 import { extractResponseText, mediaToUrl } from './utils'
 
 interface ChatOptions {
@@ -57,6 +58,42 @@ export async function listPuterModels(): Promise<PuterModel[]> {
     .sort((a, b) => (a.name ?? a.id).localeCompare(b.name ?? b.id))
 }
 
+/** Model ids such as "aimlapi:qwen" are answered by the workspace server instead of Puter. */
+export function serverModel(id: string) {
+  const match = /^(aimlapi|langfuse):(.+)$/.exec(id)
+  return match ? { provider: match[1], model: match[2] } : null
+}
+
+export async function listServerModels(): Promise<PuterModel[]> {
+  const lists = await Promise.all(['aimlapi', 'langfuse'].map(async provider => {
+    try {
+      const { data } = await hub<{ data: Array<{ id: string; tags?: string[]; info?: { name?: string; contextLength?: number } }> }>('models', { provider })
+      const chat = data.filter(model => provider !== 'aimlapi' || model.tags?.includes('playground:chat'))
+      return [...new Map(chat.map(model => [model.id, { id: `${provider}:${model.id}`, provider, name: model.info?.name, context: model.info?.contextLength }])).values()]
+    } catch { return [] }
+  }))
+  return lists.flat()
+}
+
+/** puter.net.fetch is not limited by CORS, but does not follow redirects. */
+export async function openPage(address: string): Promise<string> {
+  const net = (puter as unknown as { net: { fetch: (url: string) => Promise<Response> } }).net
+  let url = new URL(address)
+  for (let hop = 0; hop < 6; hop++) {
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new Error('Only http and https addresses are supported.')
+    const response = await net.fetch(url.href)
+    const location = response.headers.get('location')
+    if (response.status >= 300 && response.status < 400 && location) {
+      url = new URL(location, url)
+      continue
+    }
+    const body = await response.text()
+    const text = response.headers.get('content-type')?.includes('html') ? htmlToText(body, url.href) : body
+    return `HTTP ${response.status} ${url.href}\n${text}`.slice(0, 20000)
+  }
+  throw new Error('Too many redirects.')
+}
+
 export async function streamChat(
   messages: ChatMessage[],
   model: string,
@@ -64,7 +101,16 @@ export async function streamChat(
   onText: (text: string) => void,
 ) {
   const apiMessages = toApiMessages(messages)
-  if (browsingEnabled()) return browseChat(apiMessages, model, signal, onText)
+  const server = serverModel(model)
+  const complete = (history: unknown[], tools: unknown[]) => server
+    ? hub<{ choices: Reply[] }>('chat', { ...server, messages: history, tools }, signal).then(data => data.choices[0])
+    : ai.chat(history, { model, tools, normalize: true } as ChatOptions) as Promise<Reply>
+  if (loadHub().agent) return runAgent({ history: apiMessages, chat: complete, signal, onText, fallbackFetch: server ? undefined : openPage })
+  if (server) {
+    const text = extractResponseText(await complete(apiMessages, []))
+    if (text) onText(text)
+    return text
+  }
   const response = await ai.chat(apiMessages, { model, stream: true, signal, normalize: true })
   if (!response || typeof response !== 'object' || !(Symbol.asyncIterator in response)) {
     const text = extractResponseText(response)

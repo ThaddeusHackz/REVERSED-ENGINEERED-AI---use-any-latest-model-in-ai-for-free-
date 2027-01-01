@@ -154,3 +154,13 @@ No paid AI call or local model download was made during verification. Actual loc
 - [Puter AI Gateway reference](https://developer.puter.com/ai/)
 - [Puter AI documentation](https://docs.puter.com/AI/)
 - [Puter model directory](https://developer.puter.com/ai/models/)
+
+## Agent workspace
+
+Open `/app`, then **Workspace**.
+
+- **Agent mode** gives any tool-capable model web search, page reading, a Linux sandbox, a JavaScript box, HTML preview, REST APIs, MCP servers, skills and memory.
+- **Keys** can be changed at any time. Values typed in the browser override the server environment variables listed in `.env.example`.
+- **Connectors** lists MCP servers. OAuth servers have a Sign in button; any other https MCP server can be added.
+- Server keys are only used when the request carries `STUDIO_PASSCODE`. Never commit real keys.
+- Changes made with your keys ask for approval unless **Autopilot** is on.
